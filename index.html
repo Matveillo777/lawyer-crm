@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Клиенты юриста - мини-CRM</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --ink: #1b2430;
+    --muted: #6b7684;
+    --line: #e6e9ef;
+    --accent: #2f6bff;
+    --accent-soft: #eaf0ff;
+    --new: #e8842c;      /* Новый */
+    --work: #2f6bff;     /* В работе */
+    --closed: #22a06b;   /* Закрыт */
+    --danger: #d64545;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+  }
+  .wrap { width: min(1060px, calc(100% - 28px)); margin: 0 auto; padding: 28px 0 60px; }
+  header.top { margin-bottom: 20px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0; font-size: 15px; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0; }
+  .stat {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px 18px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .stat .num { font-size: 28px; font-weight: 700; line-height: 1; }
+  .stat .lbl { color: var(--muted); font-size: 13px; }
+  .stat.total { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .stat.total .lbl { color: #c7cfda; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; vertical-align: middle; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  label { font-size: 13px; font-weight: 600; color: var(--muted); }
+  input, select {
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit;
+    color: var(--ink); background: #fbfcfe; min-width: 160px;
+  }
+  input:focus, select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .btn {
+    border: 0; border-radius: 10px; padding: 10px 18px; font: inherit; font-weight: 650;
+    cursor: pointer; background: var(--accent); color: #fff; white-space: nowrap;
+  }
+  .btn:hover { filter: brightness(1.05); }
+  .btn.ghost { background: #eef1f6; color: var(--ink); }
+  .btn.small { padding: 6px 10px; font-size: 13px; }
+  .btn.link { background: none; color: var(--danger); padding: 6px 8px; }
+
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .toolbar .grow { flex: 1; min-width: 180px; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  td .name { font-weight: 600; }
+  td .muted { color: var(--muted); font-size: 13px; }
+  .status-badge { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; color: #fff; display: inline-block; }
+  .empty { text-align: center; color: var(--muted); padding: 34px 0; }
+
+  .notify { border-top: 1px dashed var(--line); margin-top: 6px; padding-top: 14px; }
+  .notify summary { cursor: pointer; font-weight: 650; color: var(--ink); }
+  .notify .hint { color: var(--muted); font-size: 13px; margin: 8px 0; }
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 12px;
+    font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.2); opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+
+  @media (max-width: 720px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    th.hide, td.hide { display: none; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <h1>Клиенты юриста</h1>
+    <p class="sub">Простая CRM: клиенты, статусы дел и счётчики. Данные сохраняются в браузере.</p>
+  </header>
+
+  <section class="stats" id="stats"></section>
+
+  <section class="card">
+    <form id="addForm" class="row" autocomplete="off">
+      <div class="field">
+        <label for="name">Имя клиента</label>
+        <input id="name" required placeholder="Например, Иванов Иван" />
+      </div>
+      <div class="field">
+        <label for="phone">Телефон</label>
+        <input id="phone" placeholder="+7 999 000-00-00" />
+      </div>
+      <div class="field">
+        <label for="status">Статус дела</label>
+        <select id="status"></select>
+      </div>
+      <button class="btn" type="submit">Добавить клиента</button>
+    </form>
+
+    <details class="notify">
+      <summary>Уведомления в Telegram (необязательно)</summary>
+      <p class="hint">
+        Чтобы при добавлении клиента приходило уведомление в Telegram: создайте бота через
+        <b>@BotFather</b>, вставьте его токен и ваш chat id. Данные хранятся только в этом браузере
+        и никуда, кроме Telegram, не отправляются.
+      </p>
+      <div class="row">
+        <div class="field">
+          <label for="tgToken">Токен бота</label>
+          <input id="tgToken" placeholder="123456:ABC..." />
+        </div>
+        <div class="field">
+          <label for="tgChat">Chat id</label>
+          <input id="tgChat" placeholder="123456789" />
+        </div>
+        <button class="btn ghost small" type="button" id="tgSave">Сохранить</button>
+        <button class="btn ghost small" type="button" id="tgTest">Тест</button>
+      </div>
+    </details>
+  </section>
+
+  <section class="card">
+    <div class="toolbar">
+      <input class="grow" id="search" placeholder="Поиск по имени или телефону" />
+      <select id="filter"></select>
+      <button class="btn ghost small" id="clearAll" type="button">Очистить всё</button>
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Клиент</th>
+            <th class="hide">Телефон</th>
+            <th>Статус дела</th>
+            <th class="hide">Добавлен</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // --- Модель и хранилище ---
+  const STATUSES = [
+    { key: "Новый", color: "var(--new)" },
+    { key: "В работе", color: "var(--work)" },
+    { key: "Закрыт", color: "var(--closed)" },
+  ];
+  const STORE = "lawyer-crm-clients-v1";
+  const TG = "lawyer-crm-telegram-v1";
+  const SEEDED = "lawyer-crm-seeded-v1";
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch { return []; }
+  }
+  function save(list) { localStorage.setItem(STORE, JSON.stringify(list)); }
+
+  let clients = load();
+
+  // демо-данные при первом открытии, чтобы страница не была пустой
+  if (!localStorage.getItem(SEEDED)) {
+    if (clients.length === 0) {
+      const now = Date.now();
+      clients = [
+        { id: id(), name: "Смирнова Анна", phone: "+7 916 111-22-33", status: "Новый", createdAt: now - 86400000 * 2 },
+        { id: id(), name: "Петров Сергей", phone: "+7 903 444-55-66", status: "В работе", createdAt: now - 86400000 },
+        { id: id(), name: "ООО «Ветер»", phone: "+7 495 777-88-99", status: "Закрыт", createdAt: now - 3600000 },
+      ];
+      save(clients);
+    }
+    localStorage.setItem(SEEDED, "1");
+  }
+
+  function id() { return "c" + Math.random().toString(36).slice(2, 9); }
+  function colorOf(status) {
+    return (STATUSES.find(s => s.key === status) || STATUSES[0]).color;
+  }
+  function fmtDate(ts) {
+    return new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short" }).format(new Date(ts));
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+
+  // --- Заполняем селекты статусов ---
+  const statusSelect = document.getElementById("status");
+  const filterSelect = document.getElementById("filter");
+  STATUSES.forEach(s => statusSelect.add(new Option(s.key, s.key)));
+  filterSelect.add(new Option("Все статусы", ""));
+  STATUSES.forEach(s => filterSelect.add(new Option(s.key, s.key)));
+
+  // --- Счётчики ---
+  function renderStats() {
+    const counts = Object.fromEntries(STATUSES.map(s => [s.key, 0]));
+    clients.forEach(c => { if (counts[c.status] != null) counts[c.status]++; });
+    const cards = STATUSES.map(s =>
+      `<div class="stat"><span class="num">${counts[s.key]}</span>
+        <span class="lbl"><span class="dot" style="background:${s.color}"></span>${s.key}</span></div>`
+    ).join("");
+    document.getElementById("stats").innerHTML =
+      cards + `<div class="stat total"><span class="num">${clients.length}</span><span class="lbl">Всего клиентов</span></div>`;
+  }
+
+  // --- Таблица ---
+  function renderRows() {
+    const q = document.getElementById("search").value.trim().toLowerCase();
+    const f = filterSelect.value;
+    const visible = clients
+      .filter(c => !f || c.status === f)
+      .filter(c => !q || c.name.toLowerCase().includes(q) || (c.phone || "").toLowerCase().includes(q))
+      .sort((a, b) => b.createdAt - a.createdAt);
+
+    const tbody = document.getElementById("rows");
+    if (visible.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5" class="empty">Пока нет клиентов. Добавьте первого через форму выше.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = visible.map(c => `
+      <tr data-id="${c.id}">
+        <td><div class="name">${escapeHtml(c.name)}</div><div class="muted">${escapeHtml(c.phone || "-")}</div></td>
+        <td class="hide">${escapeHtml(c.phone || "-")}</td>
+        <td>
+          <span class="status-badge" style="background:${colorOf(c.status)}">${escapeHtml(c.status)}</span>
+          <div><select class="rowStatus" style="margin-top:6px;min-width:130px">
+            ${STATUSES.map(s => `<option ${s.key === c.status ? "selected" : ""}>${s.key}</option>`).join("")}
+          </select></div>
+        </td>
+        <td class="hide muted">${fmtDate(c.createdAt)}</td>
+        <td><button class="btn link" data-del="${c.id}">Удалить</button></td>
+      </tr>
+    `).join("");
+  }
+
+  function renderAll() { renderStats(); renderRows(); }
+
+  // --- Добавление ---
+  document.getElementById("addForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = document.getElementById("name").value.trim();
+    const phone = document.getElementById("phone").value.trim();
+    const status = statusSelect.value;
+    if (!name) return;
+    const client = { id: id(), name, phone, status, createdAt: Date.now() };
+    clients.push(client);
+    save(clients);
+    e.target.reset();
+    statusSelect.value = STATUSES[0].key;
+    renderAll();
+    toast(`Клиент «${name}» добавлен`);
+    notifyTelegram(client);
+  });
+
+  // --- Смена статуса и удаление (делегирование) ---
+  document.getElementById("rows").addEventListener("change", (e) => {
+    if (!e.target.classList.contains("rowStatus")) return;
+    const rowId = e.target.closest("tr").dataset.id;
+    const c = clients.find(x => x.id === rowId);
+    if (c) { c.status = e.target.value; save(clients); renderAll(); toast(`Статус: «${c.name}» -> ${c.status}`); }
+  });
+  document.getElementById("rows").addEventListener("click", (e) => {
+    const del = e.target.getAttribute("data-del");
+    if (!del) return;
+    const c = clients.find(x => x.id === del);
+    if (c && confirm(`Удалить клиента «${c.name}»?`)) {
+      clients = clients.filter(x => x.id !== del);
+      save(clients);
+      renderAll();
+      toast("Клиент удалён");
+    }
+  });
+
+  document.getElementById("search").addEventListener("input", renderRows);
+  filterSelect.addEventListener("change", renderRows);
+  document.getElementById("clearAll").addEventListener("click", () => {
+    if (confirm("Удалить всех клиентов из этого браузера?")) {
+      clients = []; save(clients); renderAll(); toast("Список очищен");
+    }
+  });
+
+  // --- Telegram-уведомление (бонус, автоматизация) ---
+  const tgToken = document.getElementById("tgToken");
+  const tgChat = document.getElementById("tgChat");
+  (function loadTg() {
+    try {
+      const t = JSON.parse(localStorage.getItem(TG)) || {};
+      tgToken.value = t.token || ""; tgChat.value = t.chat || "";
+    } catch {}
+  })();
+  document.getElementById("tgSave").addEventListener("click", () => {
+    localStorage.setItem(TG, JSON.stringify({ token: tgToken.value.trim(), chat: tgChat.value.trim() }));
+    toast("Настройки уведомлений сохранены");
+  });
+  async function sendTelegram(text) {
+    const token = tgToken.value.trim(), chat = tgChat.value.trim();
+    if (!token || !chat) return false;
+    const url = `https://api.telegram.org/bot${token}/sendMessage`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chat, text }),
+    });
+    return res.ok;
+  }
+  function notifyTelegram(client) {
+    if (!tgToken.value.trim() || !tgChat.value.trim()) return;
+    sendTelegram(`Новый клиент: ${client.name}\nТелефон: ${client.phone || "-"}\nСтатус: ${client.status}`)
+      .catch(() => {});
+  }
+  document.getElementById("tgTest").addEventListener("click", async () => {
+    try {
+      const ok = await sendTelegram("Тестовое уведомление из мини-CRM юриста");
+      toast(ok ? "Тест отправлен в Telegram" : "Не отправилось: проверьте токен и chat id");
+    } catch { toast("Ошибка отправки в Telegram"); }
+  });
+
+  // --- Тост ---
+  let toastTimer;
+  function toast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+
+  statusSelect.value = STATUSES[0].key;
+  renderAll();
+</script>
+</body>
+</html>
